@@ -24,7 +24,7 @@ jobs:
 
   # On a push to main, the repository's labels become the org's.
   labels:
-    uses: xynolog/.github/.github/workflows/labels.yml@8e5e3b02c34517d3f8b49645330930983d07b7ac
+    uses: xynolog/.github/.github/workflows/labels.yml@74c9e842355cdb0bafd0ce23fa6f7b9cc8bf6d37
     permissions:
       issues: write
 

@@ -1,7 +1,7 @@
 Copyright 2026 Adam Pingel. All rights reserved.
 
 Everything in this repository except fonts/ belongs to Xynolog: the mark, the
-icons made from it, the wordmarks, and the scripts that make them. No licence
+icons and colours made from it, and the scripts that make them. No licence
 to use these materials is granted except for this limited permission: you may
 copy and distribute these assets only as incorporated into an official Xynolog
 product, its website, or its installer, and may use them only as part of that
@@ -12,5 +12,4 @@ works. "Xynolog" and the mark are trademarks of Xynolog.
 
 fonts/ holds Orbitron, Copyright 2018 The Orbitron Project Authors
 (https://github.com/theleagueof/orbitron), licensed under the SIL Open Font
-License 1.1 (fonts/Orbitron-OFL.txt). The wordmarks' letterforms are drawn from
-it.
+License 1.1 (fonts/Orbitron-OFL.txt).

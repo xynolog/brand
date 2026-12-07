@@ -29,7 +29,7 @@ jobs:
       issues: write
 
   generated:
-    name: The committed icons are what src/mark.svg generates
+    name: The committed derivatives are what src/mark.svg generates
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -39,7 +39,7 @@ jobs:
         run: ./generate.sh
       - name: Nothing changed, appeared or disappeared
         run: |
-          changed="$(git status --porcelain -- favicons app-icon)"
+          changed="$(git status --porcelain)"
           if [ -n "$changed" ]; then
             echo "generate.sh writes something other than what is committed; run it and commit the result:" >&2
             echo "$changed" >&2

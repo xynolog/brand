@@ -1,12 +1,14 @@
-"""Writes every derivative of src/mark.svg: the favicons and the app icons.
+"""Writes every derivative of src/mark.svg: the favicons, the app icons, and its
+colours as Swift.
 
 Run by generate.sh inside its pinned container, which supplies rsvg-convert.
-It owns favicons/ and app-icon/ whole: both are emptied and written again, so
-an output nobody writes any more disappears with them.
+It owns favicons/, app-icon/ and swift/ whole: each is emptied and written
+again, so an output nobody writes any more disappears with them.
 """
 
 import json
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -21,6 +23,9 @@ ROOT = pathlib.Path(sys.argv[1])
 SOURCE = ROOT / "src" / "mark.svg"
 FAVICONS = ROOT / "favicons"
 APP_ICON = ROOT / "app-icon"
+SWIFT = ROOT / "swift"
+
+HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 FAVICON_SIZES = (16, 32, 48, 64, 96, 128)
 FAVICON_ICO_SIZES = (16, 32, 48)
@@ -50,6 +55,40 @@ def tile(root):
     if found is None:
         raise SystemExit(f"{SOURCE}: no <rect id=\"tile\">")
     return found
+
+
+def hex_colour(value, where):
+    if value is None or HEX_COLOUR.fullmatch(value) is None:
+        raise SystemExit(f"{SOURCE}: {where} must be a #rrggbb colour, not {value!r}")
+    return value
+
+
+def palette(root):
+    """The mark's colours: its edge gradient runs from cyan to blue, on an ink tile."""
+    gradient = root.find(f".//{{{SVG}}}linearGradient[@id='edge']")
+    if gradient is None:
+        raise SystemExit(f"{SOURCE}: no <linearGradient id=\"edge\">")
+    stops = gradient.findall(f"{{{SVG}}}stop")
+    if len(stops) != 2:
+        raise SystemExit(f"{SOURCE}: the edge gradient must have exactly two stops, not {len(stops)}")
+    cyan, blue = (hex_colour(stop.get("stop-color"), "each edge stop's stop-color") for stop in stops)
+    ink = hex_colour(tile(root).get("fill"), "the tile's fill")
+    return {"blue": blue, "cyan": cyan, "ink": ink}
+
+
+def write_swift(colours, path):
+    lines = [
+        "// Written by generate.py from src/mark.svg. Edit the mark and run generate.sh, not this file.",
+        "import AppKit",
+        "",
+        "/// The mark's colours: its edge gradient runs from cyan to blue, on an ink tile.",
+        "public enum Brand {",
+    ]
+    for name, value in colours.items():
+        red, green, blue = (f"0x{value[i:i + 2].lower()} / 255" for i in (1, 3, 5))
+        lines.append(f"  public static let {name} = NSColor(srgbRed: {red}, green: {green}, blue: {blue}, alpha: 1)")
+    lines.append("}")
+    path.write_text("\n".join(lines) + "\n")
 
 
 def write_svg(root, path):
@@ -100,10 +139,12 @@ def write_icns(slots, path):
 
 def main():
     root = mark()
-    background = tile(root).get("fill")
-    for directory in (FAVICONS, APP_ICON):
+    colours = palette(root)
+    for directory in (FAVICONS, APP_ICON, SWIFT):
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir()
+
+    write_swift(colours, SWIFT / "Brand.swift")
 
     with tempfile.TemporaryDirectory() as scratch:
         scratch = pathlib.Path(scratch)
@@ -136,8 +177,8 @@ def main():
                 {"src": f"android-chrome-{size}x{size}.png", "sizes": f"{size}x{size}", "type": "image/png"}
                 for size in ANDROID_SIZES
             ],
-            "theme_color": background,
-            "background_color": background,
+            "theme_color": colours["ink"],
+            "background_color": colours["ink"],
             "display": "standalone",
         }
         (FAVICONS / "site.webmanifest").write_text(json.dumps(manifest, indent=2) + "\n")

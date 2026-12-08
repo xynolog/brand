@@ -1,0 +1,44 @@
+# Xynolog's colours beyond the mark's three. Each is named, never written as a
+# value: blue, cyan and ink are the mark's; white and black are themselves; text
+# is the colour text is drawn in, black on a light background and white on a
+# dark one; yellow, orange, red and grey are the platform's own; accent is the
+# accent below.
+
+# The app's tint, and text and glyphs on a fill of it, on a light background and
+# on a dark one.
+[accent]
+light = "blue"
+dark = "cyan"
+
+[on_accent]
+light = "white"
+dark = "ink"
+
+# What an annotation is for, by its W3C motivation: in the app, and on a
+# picture, whose own colours are behind it.
+[motivations.highlighting]
+app = "yellow"
+picture = "yellow"
+
+[motivations.commenting]
+app = "text"
+picture = "white"
+
+[motivations.assessing]
+app = "red"
+picture = "red"
+
+[motivations.linking]
+app = "blue"
+picture = "blue"
+
+[motivations.tagging]
+app = "orange"
+picture = "orange"
+
+# What a state is. Success is what runs, is connected or is installed.
+[status]
+error = "red"
+warning = "orange"
+success = "accent"
+pending = "grey"

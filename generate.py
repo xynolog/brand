@@ -1,5 +1,5 @@
-"""Writes every derivative of src/mark.svg: the favicons, the app icons, and its
-colours as Swift.
+"""Writes every derivative of src/mark.svg and src/palette.toml: the favicons,
+the app icons, and the colours as Swift.
 
 Run by generate.sh inside its pinned container, which supplies rsvg-convert.
 It owns favicons/, app-icon/ and swift/ whole: each is emptied and written
@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tomllib
 import xml.etree.ElementTree as ET
 
 SVG = "http://www.w3.org/2000/svg"
@@ -21,11 +22,26 @@ ET.register_namespace("", SVG)
 
 ROOT = pathlib.Path(sys.argv[1])
 SOURCE = ROOT / "src" / "mark.svg"
+PALETTE = ROOT / "src" / "palette.toml"
 FAVICONS = ROOT / "favicons"
 APP_ICON = ROOT / "app-icon"
 SWIFT = ROOT / "swift"
 
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+SWIFT_NAME = re.compile(r"[a-z]+")
+
+# The colours the palette names besides the mark's and the accent, as AppKit states them.
+APPKIT_COLOURS = {
+    "white": "NSColor.white",
+    "black": "NSColor.black",
+    "text": "NSColor.labelColor",
+    "yellow": "NSColor.systemYellow",
+    "orange": "NSColor.systemOrange",
+    "red": "NSColor.systemRed",
+    "grey": "NSColor.systemGray",
+}
+# The colours the accent may be: those that are the same in light and dark mode.
+FIXED_COLOURS = ("blue", "cyan", "ink", "white", "black")
 
 FAVICON_SIZES = (16, 32, 48, 64, 96, 128)
 FAVICON_ICO_SIZES = (16, 32, 48)
@@ -63,7 +79,7 @@ def hex_colour(value, where):
     return value
 
 
-def palette(root):
+def mark_colours(root):
     """The mark's colours: its edge gradient runs from cyan to blue, on an ink tile."""
     gradient = root.find(f".//{{{SVG}}}linearGradient[@id='edge']")
     if gradient is None:
@@ -76,17 +92,107 @@ def palette(root):
     return {"blue": blue, "cyan": cyan, "ink": ink}
 
 
-def write_swift(colours, path):
+def exactly(value, keys, where):
+    if not isinstance(value, dict) or set(value) != set(keys):
+        found = ", ".join(value) if isinstance(value, dict) else repr(value)
+        raise SystemExit(f"{PALETTE}: {where} must have exactly {', '.join(keys)}, not {found}")
+    return value
+
+
+def named(value, allowed, where):
+    if value not in allowed:
+        raise SystemExit(f"{PALETTE}: {where} must be one of {', '.join(allowed)}, not {value!r}")
+    return value
+
+
+def entries(value, where):
+    """A table of named entries: motivations or states, each named in lowercase letters."""
+    if not isinstance(value, dict) or not value:
+        raise SystemExit(f"{PALETTE}: {where} must be a table with at least one entry")
+    for key in value:
+        if SWIFT_NAME.fullmatch(key) is None:
+            raise SystemExit(f"{PALETTE}: {where} names {key!r}, which must be lowercase letters")
+    return value
+
+
+def palette(of_mark):
+    """src/palette.toml, every colour in it one this script can write."""
+    with PALETTE.open("rb") as file:
+        found = tomllib.load(file)
+    exactly(found, ("accent", "on_accent", "motivations", "status"), "the palette")
+    every = [*of_mark, "accent", *APPKIT_COLOURS]
+    for part in ("accent", "on_accent"):
+        for appearance, colour in exactly(found[part], ("light", "dark"), f"[{part}]").items():
+            named(colour, FIXED_COLOURS, f"[{part}] {appearance}")
+    for motivation, colours in entries(found["motivations"], "[motivations]").items():
+        for surface, colour in exactly(colours, ("app", "picture"), f"[motivations.{motivation}]").items():
+            named(colour, every, f"[motivations.{motivation}] {surface}")
+    for state, colour in entries(found["status"], "[status]").items():
+        named(colour, every, f"[status] {state}")
+    return found
+
+
+def write_swift(of_mark, colours, path):
+    def appkit(name):
+        return f"Brand.{name}" if name in of_mark or name == "accent" else APPKIT_COLOURS[name]
+
+    def by_appearance(part):
+        return f"Brand.isDark($0) ? {appkit(colours[part]['dark'])} : {appkit(colours[part]['light'])}"
+
     lines = [
-        "// Written by generate.py from src/mark.svg. Edit the mark and run generate.sh, not this file.",
+        "// Written by generate.py from src/mark.svg and src/palette.toml. Edit those and run generate.sh, not this file.",
         "import AppKit",
+        "import SwiftUI",
         "",
-        "/// The mark's colours: its edge gradient runs from cyan to blue, on an ink tile.",
+        "/// Xynolog's colours. The mark's edge gradient runs from cyan to blue, on an ink tile.",
         "public enum Brand {",
     ]
-    for name, value in colours.items():
+    for name, value in of_mark.items():
         red, green, blue = (f"0x{value[i:i + 2].lower()} / 255" for i in (1, 3, 5))
         lines.append(f"  public static let {name} = NSColor(srgbRed: {red}, green: {green}, blue: {blue}, alpha: 1)")
+    lines += [
+        "",
+        "  /// The app's tint.",
+        f"  public static let accent = NSColor(name: \"XynologAccent\") {{ {by_appearance('accent')} }}",
+        "  /// Text and glyphs on a fill of the accent.",
+        f"  public static let onAccent = NSColor(name: \"XynologOnAccent\") {{ {by_appearance('on_accent')} }}",
+        "",
+        "  /// An annotation's colour in the app, and on a picture, whose own colours are behind it.",
+        "  public struct MotivationColor: Sendable {",
+        "    public let app: NSColor",
+        "    public let picture: NSColor",
+        "  }",
+        "",
+        "  /// What an annotation is for, by its W3C motivation.",
+        "  public enum Motivation {",
+    ]
+    for motivation, surfaces in colours["motivations"].items():
+        lines.append(
+            f"    public static let {motivation} = MotivationColor("
+            f"app: {appkit(surfaces['app'])}, picture: {appkit(surfaces['picture'])})")
+    lines += [
+        "  }",
+        "",
+        "  /// What a state is.",
+        "  public enum Status {",
+    ]
+    for state, colour in colours["status"].items():
+        lines.append(f"    public static let {state} = {appkit(colour)}")
+    lines += [
+        "  }",
+        "",
+        "  private static func isDark(_ appearance: NSAppearance) -> Bool {",
+        "    appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua",
+        "  }",
+        "}",
+        "",
+        "/// The accent and the states, for SwiftUI.",
+        "extension ShapeStyle where Self == Color {",
+        "  public static var accent: Color { Color(nsColor: Brand.accent) }",
+        "  public static var onAccent: Color { Color(nsColor: Brand.onAccent) }",
+    ]
+    for state in colours["status"]:
+        lines.append(f"  public static var {state}: Color {{ Color(nsColor: Brand.Status.{state}) }}")
     lines.append("}")
     path.write_text("\n".join(lines) + "\n")
 
@@ -139,12 +245,13 @@ def write_icns(slots, path):
 
 def main():
     root = mark()
-    colours = palette(root)
+    of_mark = mark_colours(root)
+    colours = palette(of_mark)
     for directory in (FAVICONS, APP_ICON, SWIFT):
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir()
 
-    write_swift(colours, SWIFT / "Brand.swift")
+    write_swift(of_mark, colours, SWIFT / "Brand.swift")
 
     with tempfile.TemporaryDirectory() as scratch:
         scratch = pathlib.Path(scratch)
@@ -177,8 +284,8 @@ def main():
                 {"src": f"android-chrome-{size}x{size}.png", "sizes": f"{size}x{size}", "type": "image/png"}
                 for size in ANDROID_SIZES
             ],
-            "theme_color": colours["ink"],
-            "background_color": colours["ink"],
+            "theme_color": of_mark["ink"],
+            "background_color": of_mark["ink"],
             "display": "standalone",
         }
         (FAVICONS / "site.webmanifest").write_text(json.dumps(manifest, indent=2) + "\n")

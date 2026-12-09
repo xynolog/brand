@@ -1,18 +1,8 @@
 # Xynolog's colours beyond the mark's three. Each is named, never written as a
 # value: blue, cyan and ink are the mark's; white and black are themselves; text
 # is the colour text is drawn in, black on a light background and white on a
-# dark one; yellow, orange, red and grey are the platform's own; accent is the
-# accent below.
-
-# The app's tint, and text and glyphs on a fill of it, on a light background and
-# on a dark one.
-[accent]
-light = "blue"
-dark = "cyan"
-
-[on_accent]
-light = "white"
-dark = "ink"
+# dark one; yellow, orange, red and grey are the platform's own. Only a scheme
+# published elsewhere, among the themes below, writes its own values.
 
 # What an annotation is for, by its W3C motivation: in the app, and on a
 # picture, whose own colours are behind it.
@@ -36,9 +26,126 @@ picture = "blue"
 app = "orange"
 picture = "orange"
 
-# What a state is. Success is what runs, is connected or is installed.
+# What a state is. Success, what runs, is connected or is installed, is in a
+# theme's accent, below.
 [status]
 error = "red"
 warning = "orange"
-success = "accent"
 pending = "grey"
+
+# The colour schemes a window can take, in the order they are offered: on a
+# light background and on a dark one, or on the only one a scheme has, which its
+# windows then take. Each gives the window's background, the sidebar's, the
+# text, the accent, which is the tint and what succeeds, and text and glyphs on
+# a fill of the accent. Platform leaves a part to macOS, in every appearance the
+# scheme has. The motivations and the other states are the same in every theme.
+# A scheme published elsewhere writes its colours as #rrggbb, from its source.
+
+# macOS's windows and text, with the mark's blue, or its cyan in the dark.
+[themes.default]
+title = "Default"
+
+[themes.default.light]
+background = "platform"
+sidebar = "platform"
+text = "platform"
+accent = "blue"
+on_accent = "white"
+
+[themes.default.dark]
+background = "platform"
+sidebar = "platform"
+text = "platform"
+accent = "cyan"
+on_accent = "ink"
+
+# The mark's colours and no others: white and black, ink in the dark, and the
+# accent of the default.
+[themes.xynolog]
+title = "Xynolog"
+
+[themes.xynolog.light]
+background = "white"
+sidebar = "white"
+text = "black"
+accent = "blue"
+on_accent = "white"
+
+[themes.xynolog.dark]
+background = "ink"
+sidebar = "black"
+text = "white"
+accent = "cyan"
+on_accent = "ink"
+
+# base3 and base2 behind base00, or base03 and base02 behind base0; blue.
+[themes.solarized]
+title = "Solarized"
+source = "https://ethanschoonover.com/solarized/"
+
+[themes.solarized.light]
+background = "#fdf6e3"
+sidebar = "#eee8d5"
+text = "#657b83"
+accent = "#268bd2"
+on_accent = "#fdf6e3"
+
+[themes.solarized.dark]
+background = "#002b36"
+sidebar = "#073642"
+text = "#839496"
+accent = "#268bd2"
+on_accent = "#fdf6e3"
+
+# bg0 and bg1 behind fg1: light0 and light1 behind dark1, with the faded blue,
+# or dark0 and dark1 behind light1, with the bright blue.
+[themes.gruvbox]
+title = "Gruvbox"
+source = "https://github.com/morhetz/gruvbox/blob/master/colors/gruvbox.vim"
+
+[themes.gruvbox.light]
+background = "#fbf1c7"
+sidebar = "#ebdbb2"
+text = "#3c3836"
+accent = "#076678"
+on_accent = "#fbf1c7"
+
+[themes.gruvbox.dark]
+background = "#282828"
+sidebar = "#3c3836"
+text = "#ebdbb2"
+accent = "#83a598"
+on_accent = "#282828"
+
+# Polar Night's nord0 and nord1 behind Snow Storm's nord4, with Frost's primary
+# accent, nord8. Its windows are dark.
+[themes.nord]
+title = "Nord"
+source = "https://www.nordtheme.com/docs/colors-and-palettes"
+
+[themes.nord.dark]
+background = "#2e3440"
+sidebar = "#3b4252"
+text = "#d8dee9"
+accent = "#88c0d0"
+on_accent = "#2e3440"
+
+# Alucard's background, Background Light and foreground, with its purple; or
+# Dracula's background, Background Dark and foreground, with its purple.
+[themes.dracula]
+title = "Dracula"
+source = "https://draculatheme.com/spec"
+
+[themes.dracula.light]
+background = "#fffbeb"
+sidebar = "#dedccf"
+text = "#1f1f1f"
+accent = "#644ac9"
+on_accent = "#fffbeb"
+
+[themes.dracula.dark]
+background = "#282a36"
+sidebar = "#21222c"
+text = "#f8f8f2"
+accent = "#bd93f9"
+on_accent = "#282a36"

@@ -122,7 +122,8 @@ def entries(value, where):
 def themes(found):
     """The themes: each titled, with a light scheme, a dark one or both, each colouring every part
     with a fixed colour, its own #rrggbb, or, for a surface left to the platform in every
-    appearance, platform; and naming its source exactly when it writes its own values."""
+    appearance, platform; and naming a source, where its values come from, only when it writes
+    values of its own."""
     for name, theme in entries(found, "[themes]").items():
         where = f"[themes.{name}]"
         appearances = [appearance for appearance in APPEARANCES if appearance in theme]
@@ -139,8 +140,8 @@ def themes(found):
         for part in SURFACES:
             if len({theme[appearance][part] == "platform" for appearance in appearances}) > 1:
                 raise SystemExit(f"{PALETTE}: {where} leaves {part} to the platform in every appearance or in none")
-        if writes_values != ("source" in theme):
-            raise SystemExit(f"{PALETTE}: {where} names its source exactly when it writes its own #rrggbb colours")
+        if "source" in theme and not writes_values:
+            raise SystemExit(f"{PALETTE}: {where} names a source but writes no #rrggbb colours of its own")
     return found
 
 

@@ -59,7 +59,7 @@ public enum Brand {
 
   /// The themes, in the order they are offered.
   public enum ThemeName: String, CaseIterable, Codable, Sendable {
-    case `default`, xynolog, solarized, gruvbox, nord, dracula
+    case `default`, xynolog, solarized, gruvbox, nord, dracula, rustic, victorian, cyberpunk, sepia, botanical
 
     public var theme: Theme {
       switch self {
@@ -69,6 +69,11 @@ public enum Brand {
       case .gruvbox: Themes.gruvbox
       case .nord: Themes.nord
       case .dracula: Themes.dracula
+      case .rustic: Themes.rustic
+      case .victorian: Themes.victorian
+      case .cyberpunk: Themes.cyberpunk
+      case .sepia: Themes.sepia
+      case .botanical: Themes.botanical
       }
     }
   }
@@ -116,6 +121,41 @@ public enum Brand {
       text: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xf8 / 255, green: 0xf8 / 255, blue: 0xf2 / 255, alpha: 1) : NSColor(srgbRed: 0x1f / 255, green: 0x1f / 255, blue: 0x1f / 255, alpha: 1) }),
       accent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xbd / 255, green: 0x93 / 255, blue: 0xf9 / 255, alpha: 1) : NSColor(srgbRed: 0x64 / 255, green: 0x4a / 255, blue: 0xc9 / 255, alpha: 1) },
       onAccent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x28 / 255, green: 0x2a / 255, blue: 0x36 / 255, alpha: 1) : NSColor(srgbRed: 0xff / 255, green: 0xfb / 255, blue: 0xeb / 255, alpha: 1) })
+    static let rustic = Theme(
+      name: .rustic, title: "Rustic", appearances: .lightAndDark,
+      background: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x2a / 255, green: 0x21 / 255, blue: 0x1b / 255, alpha: 1) : NSColor(srgbRed: 0xf2 / 255, green: 0xe9 / 255, blue: 0xd8 / 255, alpha: 1) }),
+      sidebar: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x21 / 255, green: 0x19 / 255, blue: 0x13 / 255, alpha: 1) : NSColor(srgbRed: 0xe5 / 255, green: 0xd6 / 255, blue: 0xbb / 255, alpha: 1) }),
+      text: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xea / 255, green: 0xdc / 255, blue: 0xc4 / 255, alpha: 1) : NSColor(srgbRed: 0x3b / 255, green: 0x2a / 255, blue: 0x1e / 255, alpha: 1) }),
+      accent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xb3 / 255, green: 0xc2 / 255, blue: 0x7a / 255, alpha: 1) : NSColor(srgbRed: 0x55 / 255, green: 0x68 / 255, blue: 0x2a / 255, alpha: 1) },
+      onAccent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x2a / 255, green: 0x21 / 255, blue: 0x1b / 255, alpha: 1) : NSColor(srgbRed: 0xf2 / 255, green: 0xe9 / 255, blue: 0xd8 / 255, alpha: 1) })
+    static let victorian = Theme(
+      name: .victorian, title: "Victorian", appearances: .lightAndDark,
+      background: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x23 / 255, green: 0x15 / 255, blue: 0x19 / 255, alpha: 1) : NSColor(srgbRed: 0xf4 / 255, green: 0xed / 255, blue: 0xdc / 255, alpha: 1) }),
+      sidebar: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x1a / 255, green: 0x0f / 255, blue: 0x13 / 255, alpha: 1) : NSColor(srgbRed: 0xe8 / 255, green: 0xdc / 255, blue: 0xc2 / 255, alpha: 1) }),
+      text: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xec / 255, green: 0xdc / 255, blue: 0xc0 / 255, alpha: 1) : NSColor(srgbRed: 0x2b / 255, green: 0x1a / 255, blue: 0x22 / 255, alpha: 1) }),
+      accent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x6f / 255, green: 0xb8 / 255, blue: 0xb4 / 255, alpha: 1) : NSColor(srgbRed: 0x1d / 255, green: 0x66 / 255, blue: 0x70 / 255, alpha: 1) },
+      onAccent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x23 / 255, green: 0x15 / 255, blue: 0x19 / 255, alpha: 1) : NSColor(srgbRed: 0xf4 / 255, green: 0xed / 255, blue: 0xdc / 255, alpha: 1) })
+    static let cyberpunk = Theme(
+      name: .cyberpunk, title: "Cyberpunk", appearances: .darkOnly,
+      background: .colour(NSColor(srgbRed: 0x0d / 255, green: 0x02 / 255, blue: 0x21 / 255, alpha: 1)),
+      sidebar: .colour(NSColor(srgbRed: 0x16 / 255, green: 0x05 / 255, blue: 0x36 / 255, alpha: 1)),
+      text: .colour(NSColor(srgbRed: 0xd6 / 255, green: 0xf6 / 255, blue: 0xff / 255, alpha: 1)),
+      accent: NSColor(srgbRed: 0xff / 255, green: 0x38 / 255, blue: 0xd1 / 255, alpha: 1),
+      onAccent: NSColor(srgbRed: 0x0d / 255, green: 0x02 / 255, blue: 0x21 / 255, alpha: 1))
+    static let sepia = Theme(
+      name: .sepia, title: "Sepia", appearances: .lightAndDark,
+      background: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x2b / 255, green: 0x22 / 255, blue: 0x18 / 255, alpha: 1) : NSColor(srgbRed: 0xf3 / 255, green: 0xe9 / 255, blue: 0xd2 / 255, alpha: 1) }),
+      sidebar: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x22 / 255, green: 0x1a / 255, blue: 0x12 / 255, alpha: 1) : NSColor(srgbRed: 0xe6 / 255, green: 0xd8 / 255, blue: 0xb8 / 255, alpha: 1) }),
+      text: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xe8 / 255, green: 0xd9 / 255, blue: 0xb8 / 255, alpha: 1) : NSColor(srgbRed: 0x3a / 255, green: 0x2a / 255, blue: 0x18 / 255, alpha: 1) }),
+      accent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x94 / 255, green: 0xb3 / 255, blue: 0xc9 / 255, alpha: 1) : NSColor(srgbRed: 0x2f / 255, green: 0x4f / 255, blue: 0x6f / 255, alpha: 1) },
+      onAccent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x2b / 255, green: 0x22 / 255, blue: 0x18 / 255, alpha: 1) : NSColor(srgbRed: 0xf3 / 255, green: 0xe9 / 255, blue: 0xd2 / 255, alpha: 1) })
+    static let botanical = Theme(
+      name: .botanical, title: "Botanical", appearances: .lightAndDark,
+      background: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x13 / 255, green: 0x20 / 255, blue: 0x19 / 255, alpha: 1) : NSColor(srgbRed: 0xee / 255, green: 0xf3 / 255, blue: 0xe7 / 255, alpha: 1) }),
+      sidebar: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x0d / 255, green: 0x18 / 255, blue: 0x12 / 255, alpha: 1) : NSColor(srgbRed: 0xdc / 255, green: 0xe7 / 255, blue: 0xd0 / 255, alpha: 1) }),
+      text: .colour(NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xd9 / 255, green: 0xe8 / 255, blue: 0xd2 / 255, alpha: 1) : NSColor(srgbRed: 0x1e / 255, green: 0x33 / 255, blue: 0x23 / 255, alpha: 1) }),
+      accent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0xd7 / 255, green: 0x9b / 255, blue: 0xd4 / 255, alpha: 1) : NSColor(srgbRed: 0x8a / 255, green: 0x3a / 255, blue: 0x86 / 255, alpha: 1) },
+      onAccent: NSColor(name: nil) { Brand.isDark($0) ? NSColor(srgbRed: 0x13 / 255, green: 0x20 / 255, blue: 0x19 / 255, alpha: 1) : NSColor(srgbRed: 0xee / 255, green: 0xf3 / 255, blue: 0xe7 / 255, alpha: 1) })
   }
 
   private static func isDark(_ appearance: NSAppearance) -> Bool {

@@ -30,7 +30,7 @@ SWIFT = ROOT / "swift"
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 SWIFT_NAME = re.compile(r"[a-z]+")
 
-# The colours the palette names besides the mark's and the accent, as AppKit states them.
+# The colours the palette names besides the mark's, as AppKit states them.
 APPKIT_COLOURS = {
     "white": "NSColor.white",
     "black": "NSColor.black",
@@ -40,8 +40,12 @@ APPKIT_COLOURS = {
     "red": "NSColor.systemRed",
     "grey": "NSColor.systemGray",
 }
-# The colours the accent may be: those that are the same in light and dark mode.
+# The colours a theme may name: those that are the same in light and dark mode.
 FIXED_COLOURS = ("blue", "cyan", "ink", "white", "black")
+# What a theme colours, for each appearance it has; the parts that may be left to the platform.
+THEME_PARTS = ("background", "sidebar", "text", "accent", "on_accent")
+SURFACES = ("background", "sidebar", "text")
+APPEARANCES = ("light", "dark")
 
 FAVICON_SIZES = (16, 32, 48, 64, 96, 128)
 FAVICON_ICO_SIZES = (16, 32, 48)
@@ -115,15 +119,39 @@ def entries(value, where):
     return value
 
 
+def themes(found):
+    """The themes: each titled, with a light scheme, a dark one or both, each colouring every part
+    with a fixed colour, its own #rrggbb, or, for a surface left to the platform in every
+    appearance, platform; and naming a source, where its values come from, only when it writes
+    values of its own."""
+    for name, theme in entries(found, "[themes]").items():
+        where = f"[themes.{name}]"
+        appearances = [appearance for appearance in APPEARANCES if appearance in theme]
+        if not appearances or set(theme) - {"title", "source", *APPEARANCES} or not isinstance(theme.get("title"), str):
+            raise SystemExit(f"{PALETTE}: {where} must have a title, a light or dark scheme or both, and a source only")
+        writes_values = False
+        for appearance in appearances:
+            for part, colour in exactly(theme[appearance], THEME_PARTS, f"{where}.{appearance}").items():
+                if isinstance(colour, str) and HEX_COLOUR.fullmatch(colour):
+                    writes_values = True
+                else:
+                    allowed = ("platform", *FIXED_COLOURS) if part in SURFACES else FIXED_COLOURS
+                    named(colour, allowed, f"{where}.{appearance} {part}")
+        for part in SURFACES:
+            if len({theme[appearance][part] == "platform" for appearance in appearances}) > 1:
+                raise SystemExit(f"{PALETTE}: {where} leaves {part} to the platform in every appearance or in none")
+        if "source" in theme and not writes_values:
+            raise SystemExit(f"{PALETTE}: {where} names a source but writes no #rrggbb colours of its own")
+    return found
+
+
 def palette(of_mark):
     """src/palette.toml, every colour in it one this script can write."""
     with PALETTE.open("rb") as file:
         found = tomllib.load(file)
-    exactly(found, ("accent", "on_accent", "motivations", "status"), "the palette")
-    every = [*of_mark, "accent", *APPKIT_COLOURS]
-    for part in ("accent", "on_accent"):
-        for appearance, colour in exactly(found[part], ("light", "dark"), f"[{part}]").items():
-            named(colour, FIXED_COLOURS, f"[{part}] {appearance}")
+    exactly(found, ("motivations", "status", "themes"), "the palette")
+    every = [*of_mark, *APPKIT_COLOURS]
+    themes(found["themes"])
     for motivation, colours in entries(found["motivations"], "[motivations]").items():
         for surface, colour in exactly(colours, ("app", "picture"), f"[motivations.{motivation}]").items():
             named(colour, every, f"[motivations.{motivation}] {surface}")
@@ -132,12 +160,36 @@ def palette(of_mark):
     return found
 
 
+def srgb(value):
+    red, green, blue = (f"0x{value[i:i + 2].lower()} / 255" for i in (1, 3, 5))
+    return f"NSColor(srgbRed: {red}, green: {green}, blue: {blue}, alpha: 1)"
+
+
 def write_swift(of_mark, colours, path):
     def appkit(name):
-        return f"Brand.{name}" if name in of_mark or name == "accent" else APPKIT_COLOURS[name]
+        return f"Brand.{name}" if name in of_mark else APPKIT_COLOURS[name]
 
-    def by_appearance(part):
-        return f"Brand.isDark($0) ? {appkit(colours[part]['dark'])} : {appkit(colours[part]['light'])}"
+    def theme_colour(value):
+        return srgb(value) if HEX_COLOUR.fullmatch(value) else appkit(value)
+
+    def theme_part(theme, part):
+        """A part's colour, the one its appearances share, or the one the appearance shown asks for."""
+        shown = [theme_colour(theme[appearance][part]) for appearance in APPEARANCES if appearance in theme]
+        if len(set(shown)) == 1:
+            return shown[0]
+        light, dark = shown
+        return f"NSColor(name: nil) {{ Brand.isDark($0) ? {dark} : {light} }}"
+
+    def paint(theme, part):
+        first = next(appearance for appearance in APPEARANCES if appearance in theme)
+        return ".platform" if theme[first][part] == "platform" else f".colour({theme_part(theme, part)})"
+
+    def appearances(theme):
+        has = tuple(appearance for appearance in APPEARANCES if appearance in theme)
+        return {("light", "dark"): ".lightAndDark", ("light",): ".lightOnly", ("dark",): ".darkOnly"}[has]
+
+    def case(name):
+        return f"`{name}`" if name == "default" else name
 
     lines = [
         "// Written by generate.py from src/mark.svg and src/palette.toml. Edit those and run generate.sh, not this file.",
@@ -148,14 +200,8 @@ def write_swift(of_mark, colours, path):
         "public enum Brand {",
     ]
     for name, value in of_mark.items():
-        red, green, blue = (f"0x{value[i:i + 2].lower()} / 255" for i in (1, 3, 5))
-        lines.append(f"  public static let {name} = NSColor(srgbRed: {red}, green: {green}, blue: {blue}, alpha: 1)")
+        lines.append(f"  public static let {name} = {srgb(value)}")
     lines += [
-        "",
-        "  /// The app's tint.",
-        f"  public static let accent = NSColor(name: \"XynologAccent\") {{ {by_appearance('accent')} }}",
-        "  /// Text and glyphs on a fill of the accent.",
-        f"  public static let onAccent = NSColor(name: \"XynologOnAccent\") {{ {by_appearance('on_accent')} }}",
         "",
         "  /// An annotation's colour in the app, and on a picture, whose own colours are behind it.",
         "  public struct MotivationColor: Sendable {",
@@ -181,15 +227,75 @@ def write_swift(of_mark, colours, path):
     lines += [
         "  }",
         "",
+        "  /// A colour scheme a window can take: the window's background, the sidebar's, and the text,",
+        "  /// each the platform's own or the scheme's; the accent, which is the tint and what succeeds;",
+        "  /// and text and glyphs on a fill of the accent. A theme is its name.",
+        "  public struct Theme: Equatable, Sendable {",
+        "    public let name: ThemeName",
+        "    public let title: String",
+        "    public let appearances: Appearances",
+        "    public let background: Paint",
+        "    public let sidebar: Paint",
+        "    public let text: Paint",
+        "    public let accent: NSColor",
+        "    public let onAccent: NSColor",
+        "",
+        "    public static func == (lhs: Theme, rhs: Theme) -> Bool { lhs.name == rhs.name }",
+        "  }",
+        "",
+        "  /// The appearances a theme is made for: both, or the only one, which its windows take.",
+        "  public enum Appearances: Sendable {",
+        "    case lightAndDark, lightOnly, darkOnly",
+        "  }",
+        "",
+        "  /// A part of a window a theme colours, or leaves to the platform.",
+        "  public enum Paint: Sendable {",
+        "    case platform",
+        "    case colour(NSColor)",
+        "  }",
+        "",
+        "  /// The themes, in the order they are offered.",
+        "  public enum ThemeName: String, CaseIterable, Codable, Sendable {",
+        f"    case {', '.join(case(name) for name in colours['themes'])}",
+        "",
+        "    public var theme: Theme {",
+        "      switch self {",
+    ]
+    for name in colours["themes"]:
+        lines.append(f"      case .{name}: Themes.{case(name)}")
+    lines += [
+        "      }",
+        "    }",
+        "  }",
+        "",
+        "  private enum Themes {",
+    ]
+    for name, theme in colours["themes"].items():
+        lines += [
+            f"    static let {case(name)} = Theme(",
+            f"      name: .{name}, title: {json.dumps(theme['title'])}, appearances: {appearances(theme)},",
+            f"      background: {paint(theme, 'background')},",
+            f"      sidebar: {paint(theme, 'sidebar')},",
+            f"      text: {paint(theme, 'text')},",
+            f"      accent: {theme_part(theme, 'accent')},",
+            f"      onAccent: {theme_part(theme, 'on_accent')})",
+        ]
+    lines += [
+        "  }",
+        "",
         "  private static func isDark(_ appearance: NSAppearance) -> Bool {",
         "    appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua",
         "  }",
         "}",
         "",
-        "/// The accent and the states, for SwiftUI.",
+        "/// A theme's accent, and what shows on a fill of it, for SwiftUI.",
+        "extension Brand.Theme {",
+        "  public var accentColor: Color { Color(nsColor: accent) }",
+        "  public var onAccentColor: Color { Color(nsColor: onAccent) }",
+        "}",
+        "",
+        "/// The states, for SwiftUI. What succeeds is in a theme's accent.",
         "extension ShapeStyle where Self == Color {",
-        "  public static var accent: Color { Color(nsColor: Brand.accent) }",
-        "  public static var onAccent: Color { Color(nsColor: Brand.onAccent) }",
     ]
     for state in colours["status"]:
         lines.append(f"  public static var {state}: Color {{ Color(nsColor: Brand.Status.{state}) }}")

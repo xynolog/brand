@@ -1,5 +1,5 @@
 """Writes every derivative of src/mark.svg and src/palette.toml: the favicons,
-the app icons, and the colours as Swift.
+the app icons, and the colours and the menu bar's mark as Swift.
 
 Run by generate.sh inside its pinned container, which supplies rsvg-convert.
 It owns favicons/, app-icon/ and swift/ whole: each is emptied and written
@@ -29,6 +29,12 @@ SWIFT = ROOT / "swift"
 
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 SWIFT_NAME = re.compile(r"[a-z]+")
+PATH_TOKEN = re.compile(r"[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)")
+
+# What each element of the mark's drawing may say: a line drawn with round ends and corners, so
+# that it reaches half its width past its points and no further, or a filled circle.
+LINE_ATTRIBUTES = {"d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"}
+CIRCLE_ATTRIBUTES = {"cx", "cy", "r", "fill"}
 
 # The colours the palette names besides the mark's, as AppKit states them.
 APPKIT_COLOURS = {
@@ -303,6 +309,141 @@ def write_swift(of_mark, colours, path):
     path.write_text("\n".join(lines) + "\n")
 
 
+def number(value, where):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise SystemExit(f"{SOURCE}: {where} must be a number, not {value!r}") from None
+
+
+def strokes(d):
+    """A line's d as its strokes, each the points it runs through. It may use M, L, H and V."""
+    tokens = PATH_TOKEN.findall(d)
+    if "".join(tokens) != re.sub(r"[\s,]+", "", d):
+        raise SystemExit(f"{SOURCE}: a <path> d of {d!r} has something other than commands and numbers")
+    found, command, point = [], None, None
+    tokens.reverse()
+
+    def coordinate():
+        if not tokens or tokens[-1].isalpha():
+            raise SystemExit(f"{SOURCE}: a <path> d of {d!r} ends its {command} early")
+        return float(tokens.pop())
+
+    while tokens:
+        if tokens[-1].isalpha():
+            command = tokens.pop()
+            if command not in "MLHV":
+                raise SystemExit(f"{SOURCE}: a <path> d may use M, L, H and V only, not {command}")
+        elif command is None:
+            raise SystemExit(f"{SOURCE}: a <path> d of {d!r} starts with a number")
+        if command == "M":
+            point = (coordinate(), coordinate())
+            found.append([point])
+            command = "L"
+            continue
+        if point is None:
+            raise SystemExit(f"{SOURCE}: a <path> d of {d!r} draws before its first M")
+        if command == "L":
+            point = (coordinate(), coordinate())
+        elif command == "H":
+            point = (coordinate(), point[1])
+        else:
+            point = (point[0], coordinate())
+        found[-1].append(point)
+    return found
+
+
+def drawing(root):
+    """What the mark draws on its tile: its lines, each with the strokes it runs through and its
+    width, and its circles, each with its centre and radius."""
+    lines, circles = [], []
+    for element in root:
+        kind = element.tag.removeprefix(f"{{{SVG}}}")
+        if kind in ("title", "defs") or element.get("id") == "tile":
+            continue
+        if kind == "path":
+            if set(element.attrib) != LINE_ATTRIBUTES or element.get("fill") != "none" \
+                    or element.get("stroke-linecap") != "round" or element.get("stroke-linejoin") != "round":
+                raise SystemExit(
+                    f"{SOURCE}: each <path> has {', '.join(sorted(LINE_ATTRIBUTES))} only,"
+                    " with fill none and round ends and corners")
+            lines.append((strokes(element.get("d")), number(element.get("stroke-width"), "a <path> stroke-width")))
+        elif kind == "circle":
+            if set(element.attrib) != CIRCLE_ATTRIBUTES or element.get("fill") == "none":
+                raise SystemExit(f"{SOURCE}: each <circle> has {', '.join(sorted(CIRCLE_ATTRIBUTES))} only, and a fill")
+            circles.append(tuple(number(element.get(name), f"a <circle> {name}") for name in ("cx", "cy", "r")))
+        else:
+            raise SystemExit(f"{SOURCE}: the mark draws with <path> and <circle> only, not <{kind}>")
+    if not lines and not circles:
+        raise SystemExit(f"{SOURCE}: the mark draws nothing on its tile")
+    return lines, circles
+
+
+def bounds(lines, circles):
+    """The square, centred on the drawing, that its widest side just fits."""
+    edges = [
+        (x - width / 2, y - width / 2, x + width / 2, y + width / 2)
+        for line, width in lines for stroke in line for x, y in stroke
+    ] + [(x - r, y - r, x + r, y + r) for x, y, r in circles]
+    left, top = min(edge[0] for edge in edges), min(edge[1] for edge in edges)
+    right, bottom = max(edge[2] for edge in edges), max(edge[3] for edge in edges)
+    side = max(right - left, bottom - top)
+    return (left + right - side) / 2, (top + bottom - side) / 2, side
+
+
+def write_swift_mark(root, path):
+    title = root.find(f"{{{SVG}}}title")
+    if title is None or not title.text:
+        raise SystemExit(f"{SOURCE}: no <title>, which names the mark to a screen reader")
+    lines, circles = drawing(root)
+    left, top, side = bounds(lines, circles)
+
+    def point(x, y):
+        return f"NSPoint(x: {x:g}, y: {y:g})"
+
+    body = []
+    for line, width in lines:
+        body += ["      do {", "        let line = NSBezierPath()"]
+        for stroke in line:
+            first, *rest = stroke
+            body.append(f"        line.move(to: {point(*first)})")
+            body += [f"        line.line(to: {point(*each)})" for each in rest]
+        body += [
+            f"        line.lineWidth = {width:g}",
+            "        line.lineCapStyle = .round",
+            "        line.lineJoinStyle = .round",
+            "        line.stroke()",
+            "      }",
+        ]
+    for x, y, r in circles:
+        body.append(f"      NSBezierPath(ovalIn: NSRect(x: {x - r:g}, y: {y - r:g}, width: {2 * r:g}, height: {2 * r:g})).fill()")
+    swift = [
+        "// Written by generate.py from src/mark.svg. Edit that and run generate.sh, not this file.",
+        "import AppKit",
+        "",
+        "extension Brand {",
+        "  /// What the mark draws on its tile, without the tile or its colours, as a template image",
+        "  /// `side` points square: for a menu bar, which gives it the bar's own colour.",
+        "  public static func markTemplate(side: CGFloat) -> NSImage {",
+        "    let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { frame in",
+        "      let transform = NSAffineTransform()",
+        "      transform.translateX(by: frame.minX, yBy: frame.minY)",
+        f"      transform.scale(by: frame.width / {side:g})",
+        f"      transform.translateX(by: {-left:g}, yBy: {-top:g})",
+        "      transform.concat()",
+        "      NSColor.black.set()",
+        *body,
+        "      return true",
+        "    }",
+        "    image.isTemplate = true",
+        f"    image.accessibilityDescription = {json.dumps(title.text)}",
+        "    return image",
+        "  }",
+        "}",
+    ]
+    path.write_text("\n".join(swift) + "\n")
+
+
 def write_svg(root, path):
     path.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=False) + b"\n")
 
@@ -358,6 +499,7 @@ def main():
         directory.mkdir()
 
     write_swift(of_mark, colours, SWIFT / "Brand.swift")
+    write_swift_mark(root, SWIFT / "Mark.swift")
 
     with tempfile.TemporaryDirectory() as scratch:
         scratch = pathlib.Path(scratch)

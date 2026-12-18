@@ -1,21 +1,25 @@
-"""Writes every derivative of src/mark.svg and src/palette.toml: the favicons,
-the app icons, and the colours and the menu bar's mark as Swift.
+"""Writes every derivative of src/: the favicons, the app icons, the colours
+and the menu bar's mark as Swift, and each desktop app's installer background.
 
-Run by generate.sh inside its pinned container, which supplies rsvg-convert.
-It owns favicons/, app-icon/ and swift/ whole: each is emptied and written
-again, so an output nobody writes any more disappears with them.
+Run by generate.sh inside its pinned container, which supplies rsvg-convert,
+and fontconfig seeing fonts/ and nothing else. It owns favicons/, app-icon/,
+swift/ and installer-background/ whole: each is emptied and written again, so
+an output nobody writes any more disappears with them.
 """
 
 import json
 import pathlib
 import re
 import shutil
+import string
 import struct
 import subprocess
 import sys
 import tempfile
 import tomllib
 import xml.etree.ElementTree as ET
+import zlib
+from xml.sax.saxutils import escape
 
 SVG = "http://www.w3.org/2000/svg"
 ET.register_namespace("", SVG)
@@ -23,12 +27,16 @@ ET.register_namespace("", SVG)
 ROOT = pathlib.Path(sys.argv[1])
 SOURCE = ROOT / "src" / "mark.svg"
 PALETTE = ROOT / "src" / "palette.toml"
+INSTALLER = ROOT / "src" / "installer-background.svg"
+APPS = ROOT / "src" / "apps.toml"
+FONTS = ROOT / "fonts"
 FAVICONS = ROOT / "favicons"
 APP_ICON = ROOT / "app-icon"
 SWIFT = ROOT / "swift"
+INSTALLER_BACKGROUND = ROOT / "installer-background"
 
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
-SWIFT_NAME = re.compile(r"[a-z]+")
+LOWERCASE_NAME = re.compile(r"[a-z]+")
 PATH_TOKEN = re.compile(r"[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)")
 
 # What each element of the mark's drawing may say: a line drawn with round ends and corners, so
@@ -66,6 +74,16 @@ ICNS_SLOTS = (
     ("icp4", 16), ("ic11", 32), ("icp5", 32), ("ic12", 64), ("ic07", 128),
     ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024),
 )
+
+# White and black as SVG states them: with the mark's colours, those the installer background names.
+SVG_COLOURS = {"white": "#ffffff", "black": "#000000"}
+# Each weight a text may ask for, and the name a font gives its instance of that weight.
+WEIGHT_STYLES = {
+    "100": "Thin", "200": "ExtraLight", "300": "Light", "400": "Regular", "500": "Medium",
+    "600": "SemiBold", "700": "Bold", "800": "ExtraBold", "900": "Black",
+}
+# The installer background's scales: 1x, at 72 pixels to the inch, and 2x, at 144, for a Retina screen.
+INSTALLER_SCALES = (1, 2)
 
 
 def mark():
@@ -120,7 +138,7 @@ def entries(value, where):
     if not isinstance(value, dict) or not value:
         raise SystemExit(f"{PALETTE}: {where} must be a table with at least one entry")
     for key in value:
-        if SWIFT_NAME.fullmatch(key) is None:
+        if LOWERCASE_NAME.fullmatch(key) is None:
             raise SystemExit(f"{PALETTE}: {where} names {key!r}, which must be lowercase letters")
     return value
 
@@ -470,8 +488,147 @@ def app_icon(root):
     return canvas
 
 
-def render(svg_path, size, png_path):
-    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(png_path), str(svg_path)], check=True)
+def apps():
+    """src/apps.toml: each desktop app, keyed in lowercase letters, by the name it gives itself."""
+    with APPS.open("rb") as file:
+        found = tomllib.load(file)
+    if not found:
+        raise SystemExit(f"{APPS}: names no app")
+    for key, app in found.items():
+        if LOWERCASE_NAME.fullmatch(key) is None or not isinstance(app, dict) or set(app) != {"name"} \
+                or not isinstance(app["name"], str) or not app["name"]:
+            raise SystemExit(f"{APPS}: [{key}] must be keyed in lowercase letters and have a name and nothing else")
+    return {key: app["name"] for key, app in found.items()}
+
+
+def font_styles():
+    """Each family and style fontconfig offers rsvg-convert, which must be fonts/'s every font and
+    nothing else, so that no other font draws a text in place of one fonts/ lacks."""
+    listed = [
+        line.split("\t") for line in subprocess.run(
+            ["fc-list", "--format", "%{file}\t%{family[0]}\t%{style[0]}\n"],
+            check=True, capture_output=True, text=True).stdout.splitlines()
+    ]
+    offered = sorted({file for file, _, _ in listed})
+    shipped = sorted(str(path) for path in FONTS.glob("*.ttf"))
+    if offered != shipped:
+        raise SystemExit(f"fontconfig offers {', '.join(offered)}, where it must offer fonts/'s {', '.join(shipped)}")
+    return {(family, style) for _, family, style in listed}
+
+
+def installer_background(of_mark, name, styles):
+    """src/installer-background.svg for the app of this name, and its size: every colour named, and
+    every text in a family and at a weight one of fonts/ has."""
+    template = INSTALLER.read_text()
+    colours = {**of_mark, **SVG_COLOURS}
+    named = "$" + ", $".join(colours)
+    if HEX_COLOUR.search(template):
+        raise SystemExit(f"{INSTALLER}: names each colour, as {named}, never writes one as #rrggbb")
+    try:
+        filled = string.Template(template).substitute(colours, app=escape(name))
+    except KeyError as error:
+        raise SystemExit(f"{INSTALLER}: ${error.args[0]} is neither $app nor one of {named}") from None
+    except ValueError as error:
+        raise SystemExit(f"{INSTALLER}: {error}") from None
+    root = ET.fromstring(filled)
+    width, height = root.get("width", ""), root.get("height", "")
+    if not (width.isdigit() and height.isdigit()) or root.get("viewBox") != f"0 0 {width} {height}":
+        raise SystemExit(f"{INSTALLER}: the width and height must be whole points, and the viewBox 0 0 width height")
+    for text in root.iter(f"{{{SVG}}}text"):
+        family, weight = text.get("font-family"), text.get("font-weight")
+        if (family, WEIGHT_STYLES.get(weight)) not in styles:
+            raise SystemExit(f"{INSTALLER}: {text.text!r} is in {family!r} at weight {weight!r}, which no font in fonts/ has")
+    return filled, int(width), int(height)
+
+
+def unfilter(kind, row, above):
+    """A PNG row of 3-byte RGB pixels as it was before its filter, given the row above it as it was."""
+    if kind == 1:
+        for i in range(3, len(row)):
+            row[i] = (row[i] + row[i - 3]) & 0xFF
+    elif kind == 2:
+        row = bytearray((value + up) & 0xFF for value, up in zip(row, above))
+    elif kind == 3:
+        for i in range(len(row)):
+            row[i] = (row[i] + ((row[i - 3] if i >= 3 else 0) + above[i]) // 2) & 0xFF
+    elif kind == 4:
+        for i in range(len(row)):
+            left, up, up_left = (row[i - 3] if i >= 3 else 0), above[i], (above[i - 3] if i >= 3 else 0)
+            guess = left + up - up_left
+            nearest = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - up_left), 2, up_left))
+            row[i] = (row[i] + nearest[2]) & 0xFF
+    elif kind != 0:
+        raise SystemExit(f"rsvg-convert wrote a PNG row with filter {kind}, which PNG does not have")
+    return row
+
+
+def opaque_rgb(png):
+    """The width, height and RGB rows of a PNG rsvg-convert wrote of an opaque picture: cairo writes
+    one as 8-bit RGB, not interlaced, and one with any transparency as RGBA."""
+    if png[:8] != b"\x89PNG\r\n\x1a\n":
+        raise SystemExit("rsvg-convert wrote something other than a PNG")
+    position, header, compressed = 8, None, bytearray()
+    while position < len(png):
+        length, kind = struct.unpack_from(">I4s", png, position)
+        if kind == b"IHDR":
+            header = struct.unpack_from(">IIBBBBB", png, position + 8)
+        elif kind == b"IDAT":
+            compressed += png[position + 8:position + 8 + length]
+        position += 12 + length
+    width, height, depth, colour_type, _, _, interlace = header
+    if (depth, colour_type, interlace) != (8, 2, 0):
+        raise SystemExit(f"{INSTALLER}: rsvg-convert wrote it as other than 8-bit RGB, so it is not opaque throughout")
+    raw = zlib.decompress(compressed)
+    stride = 3 * width
+    rgb, above = bytearray(), bytes(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        above = unfilter(raw[start], bytearray(raw[start + 1:start + 1 + stride]), above)
+        rgb += above
+    return width, height, bytes(rgb)
+
+
+def write_tiff(images, path):
+    """A TIFF of each of images, (pixels to the inch, width, height, RGB rows), in turn, each in one
+    Deflate-compressed strip: the scales of one picture, of which macOS draws the one its screen takes."""
+    tiff = bytearray(b"II*\x00\x00\x00\x00\x00")
+    link = 4
+    for density, width, height, rgb in images:
+        strip = zlib.compress(rgb, 9)
+        strip_at = len(tiff)
+        tiff += strip + b"\x00" * (len(strip) % 2)
+        bits_at = len(tiff)
+        tiff += struct.pack("<3H", 8, 8, 8)
+        resolution_at = len(tiff)
+        tiff += struct.pack("<2I", density, 1)
+        # Each tag, its type (3 short, 4 long, 5 rational), its count and its value, or where its values are.
+        entries = (
+            (256, 4, 1, width),
+            (257, 4, 1, height),
+            (258, 3, 3, bits_at),
+            (259, 3, 1, 8),  # Deflate
+            (262, 3, 1, 2),  # RGB
+            (273, 4, 1, strip_at),
+            (277, 3, 1, 3),  # samples to the pixel
+            (278, 4, 1, height),  # rows to the strip
+            (279, 4, 1, len(strip)),
+            (282, 5, 1, resolution_at),
+            (283, 5, 1, resolution_at),
+            (284, 3, 1, 1),  # each pixel's samples together
+            (296, 3, 1, 2),  # resolution in inches
+        )
+        struct.pack_into("<I", tiff, link, len(tiff))
+        tiff += struct.pack("<H", len(entries))
+        for tag, kind, count, value in entries:
+            tiff += struct.pack("<HHI", tag, kind, count)
+            tiff += struct.pack("<HH", value, 0) if kind == 3 and count == 1 else struct.pack("<I", value)
+        link = len(tiff)
+        tiff += struct.pack("<I", 0)
+    path.write_bytes(tiff)
+
+
+def render(svg_path, width, height, png_path):
+    subprocess.run(["rsvg-convert", "-w", str(width), "-h", str(height), "-o", str(png_path), str(svg_path)], check=True)
 
 
 def write_ico(payloads, path):
@@ -494,7 +651,9 @@ def main():
     root = mark()
     of_mark = mark_colours(root)
     colours = palette(of_mark)
-    for directory in (FAVICONS, APP_ICON, SWIFT):
+    names = apps()
+    styles = font_styles()
+    for directory in (FAVICONS, APP_ICON, SWIFT, INSTALLER_BACKGROUND):
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir()
 
@@ -509,7 +668,7 @@ def main():
             key = (svg_path, size)
             if key not in rendered:
                 out = scratch / f"{svg_path.stem}-{size}.png"
-                render(svg_path, size, out)
+                render(svg_path, size, size, out)
                 rendered[key] = out.read_bytes()
             return rendered[key]
 
@@ -543,6 +702,17 @@ def main():
         (APP_ICON / "icon.png").write_bytes(png(app_svg, APP_ICON_SIZE))
         write_ico([(size, png(app_svg, size)) for size in APP_ICO_SIZES], APP_ICON / "icon.ico")
         write_icns([(kind, png(app_svg, size)) for kind, size in ICNS_SLOTS], APP_ICON / "icon.icns")
+
+        for key, name in names.items():
+            filled, width, height = installer_background(of_mark, name, styles)
+            background_svg = scratch / f"installer-background-{key}.svg"
+            background_svg.write_text(filled)
+            images = []
+            for scale in INSTALLER_SCALES:
+                out = scratch / f"installer-background-{key}@{scale}x.png"
+                render(background_svg, scale * width, scale * height, out)
+                images.append((72 * scale, *opaque_rgb(out.read_bytes())))
+            write_tiff(images, INSTALLER_BACKGROUND / f"{key}.tiff")
 
 
 main()

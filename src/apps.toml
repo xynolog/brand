@@ -1,0 +1,9 @@
+# The desktop apps, each by the name it gives itself: its bundle's on macOS.
+# Each app states its name where it is built too, and its own tests fail when
+# that name and its entry here differ.
+
+[mac]
+name = "Xynolog"
+
+[electron]
+name = "Xynolog Electron"

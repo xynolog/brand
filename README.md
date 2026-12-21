@@ -19,6 +19,27 @@ files where they are. None of them keeps a copy.
 
 All of it except `fonts/` is Xynolog's, all rights reserved (`LICENSE`).
 
+## The name Xynolog
+
+Xynolog takes its name from two Greek words in a fragment of Heraclitus,
+ξυνός (*xynos*, “shared”) and λόγος (*logos*, “account”). Together they
+give ξυνὸς λόγος (*xynos logos*), “a shared account”.
+
+Sextus Empiricus preserves the fragment in *Adversus mathematicos* VII.133.
+In the [Greek text of Heraclitus, DK 22 B2][heraclitus], the two words
+appear in the forms λόγου and ξυνοῦ.
+
+> τοῦ λόγου δ’ ἐόντος ξυνοῦ ζώουσιν οἱ πολλοὶ ὡς ἰδίαν ἔχοντες φρόνησιν.
+
+Charles H. Kahn translates the passage in [*The Art and Thought of
+Heraclitus*][kahn] (Cambridge University Press, 1979), fragment III.
+
+> Although the account is shared, most men live as though their thinking
+> were a private possession.
+
+[heraclitus]: https://beta.perseus.tufts.edu/urn%3Acts%3AgreekLit%3Atlg0626.tlg002.1st1K-grc1%3A2/
+[kahn]: https://www.cambridge.org/core/books/abs/art-and-thought-of-heraclitus/fragments/44488798B2CD9EC24B996AB1ADF4BC84
+
 ## Changing the mark, the colours or an installer
 
 Edit `src/mark.svg`, keeping its `0 0 64 64` viewBox, its `<title>`, its

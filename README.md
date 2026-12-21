@@ -74,9 +74,12 @@ each path a line with `fill="none"`, round ends and corners, and a `d` of `M`,
 ./generate.sh
 ```
 
-It runs `generate.py` with `rsvg-convert` in a Debian image pinned by digest,
-whose packages come from the Debian snapshot that image was built from, under
-Apple `container`, Docker or Podman (`build-tools/container-runtime.sh`).
+It runs `generate.py` with `rsvg-convert` in `renderer/Dockerfile`'s image, under
+Apple `container`, Docker or Podman (`build-tools/container-runtime.sh`). That
+image is a Debian one pinned by digest, with packages from the Debian snapshot it
+was built from. It is built once for each change of what it is made from, and
+pulled from `ghcr.io/xynolog/ci-brand` (`ci-images.json`,
+`build-tools/ci-images.py`).
 Text is drawn in `fonts/` alone: fontconfig is shown `fonts/` and refuses the
 fonts the image's packages bring, and `generate.py` stops if it offers any other
 font, or a text asks for a family or weight no font in `fonts/` has, rather than

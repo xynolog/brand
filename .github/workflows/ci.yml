@@ -28,13 +28,26 @@ jobs:
     permissions:
       issues: write
 
+  # The renderer is pulled from ghcr.io/xynolog/ci-brand, where ci-images.yml
+  # writes it, or built here where a pull request changes it.
   generated:
     name: The committed derivatives are what src/ generates
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           submodules: true
+      # -B: bytecode in build-tools would be a change the last step finds.
+      - name: No file names an image but as ci-images.json declares it
+        run: python3 -B build-tools/ci-images.py --root . check
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Write every derivative again
         run: ./generate.sh
       - name: Nothing changed, appeared or disappeared

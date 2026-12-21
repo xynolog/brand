@@ -37,6 +37,24 @@ Heraclitus*][kahn] (Cambridge University Press, 1979), fragment III.
 > Although the account is shared, most men live as though their thinking
 > were a private possession.
 
+The name expresses the purpose of the technology.
+
+We read the same sources, yet much of what we discover remains private to
+the reader, the application or the conversation in which it was discovered.
+
+Xynolog gives that understanding a shared and enduring form. People and
+machines contribute to a common account, each observation anchored to its
+source, each assertion attributed to its author. The account accumulates
+across participants and survives the tools that produced it.
+
+From that account, we build the structures through which knowledge can be
+explored, questioned and extended.
+
+**Xynolog**<br>
+*ξυνὸς λόγος — a shared account.*
+
+**Make meaning together.**
+
 [heraclitus]: https://beta.perseus.tufts.edu/urn%3Acts%3AgreekLit%3Atlg0626.tlg002.1st1K-grc1%3A2/
 [kahn]: https://www.cambridge.org/core/books/abs/art-and-thought-of-heraclitus/fragments/44488798B2CD9EC24B996AB1ADF4BC84
 

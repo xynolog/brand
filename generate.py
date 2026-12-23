@@ -69,11 +69,16 @@ APP_ICON_SIZE = 1024
 # Apple's macOS icon grid: the tile is 824 of the 1024 canvas, centred.
 APP_TILE_SIZE = 824
 APP_ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
-# Each ICNS slot and the pixel size of the PNG it holds.
-ICNS_SLOTS = (
-    ("icp4", 16), ("ic11", 32), ("icp5", 32), ("ic12", 64), ("ic07", 128),
-    ("ic13", 256), ("ic08", 256), ("ic14", 512), ("ic09", 512), ("ic10", 1024),
+# Each ICNS slot and the pixel size of its image, in the encoding Apple's iconutil gives it: ARGB
+# (icns_argb) for 16 and 32 px at 1x, and a PNG for every other. macOS can draw a PNG of either of those
+# two, in icp4 or icp5, as noise.
+ICNS_ARGB_SLOTS = (("ic04", 16), ("ic05", 32))
+ICNS_PNG_SLOTS = (
+    ("ic11", 32), ("ic12", 64), ("ic07", 128), ("ic13", 256), ("ic08", 256),
+    ("ic14", 512), ("ic09", 512), ("ic10", 1024),
 )
+# The colour types cairo writes a PNG in, RGB and RGBA, and each one's bytes to the pixel.
+PNG_PIXEL_BYTES = {2: 3, 6: 4}
 
 # White and black as SVG states them: with the mark's colours, those the installer background names.
 SVG_COLOURS = {"white": "#ffffff", "black": "#000000"}
@@ -541,19 +546,19 @@ def installer_background(of_mark, name, styles):
     return filled, int(width), int(height)
 
 
-def unfilter(kind, row, above):
-    """A PNG row of 3-byte RGB pixels as it was before its filter, given the row above it as it was."""
+def unfilter(kind, row, above, pixel):
+    """A PNG row, of this many bytes to the pixel, as it was before its filter, given the row above it as it was."""
     if kind == 1:
-        for i in range(3, len(row)):
-            row[i] = (row[i] + row[i - 3]) & 0xFF
+        for i in range(pixel, len(row)):
+            row[i] = (row[i] + row[i - pixel]) & 0xFF
     elif kind == 2:
         row = bytearray((value + up) & 0xFF for value, up in zip(row, above))
     elif kind == 3:
         for i in range(len(row)):
-            row[i] = (row[i] + ((row[i - 3] if i >= 3 else 0) + above[i]) // 2) & 0xFF
+            row[i] = (row[i] + ((row[i - pixel] if i >= pixel else 0) + above[i]) // 2) & 0xFF
     elif kind == 4:
         for i in range(len(row)):
-            left, up, up_left = (row[i - 3] if i >= 3 else 0), above[i], (above[i - 3] if i >= 3 else 0)
+            left, up, up_left = (row[i - pixel] if i >= pixel else 0), above[i], (above[i - pixel] if i >= pixel else 0)
             guess = left + up - up_left
             nearest = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - up_left), 2, up_left))
             row[i] = (row[i] + nearest[2]) & 0xFF
@@ -562,9 +567,9 @@ def unfilter(kind, row, above):
     return row
 
 
-def opaque_rgb(png):
-    """The width, height and RGB rows of a PNG rsvg-convert wrote of an opaque picture: cairo writes
-    one as 8-bit RGB, not interlaced, and one with any transparency as RGBA."""
+def decode_png(png):
+    """The width, height, bytes to the pixel and pixels of a PNG rsvg-convert wrote: cairo writes an
+    opaque picture as 8-bit RGB, and one with any transparency as 8-bit RGBA, neither interlaced."""
     if png[:8] != b"\x89PNG\r\n\x1a\n":
         raise SystemExit("rsvg-convert wrote something other than a PNG")
     position, header, compressed = 8, None, bytearray()
@@ -576,16 +581,25 @@ def opaque_rgb(png):
             compressed += png[position + 8:position + 8 + length]
         position += 12 + length
     width, height, depth, colour_type, _, _, interlace = header
-    if (depth, colour_type, interlace) != (8, 2, 0):
-        raise SystemExit(f"{INSTALLER}: rsvg-convert wrote it as other than 8-bit RGB, so it is not opaque throughout")
+    if (depth, interlace) != (8, 0) or colour_type not in PNG_PIXEL_BYTES:
+        raise SystemExit("rsvg-convert wrote a PNG that is not 8-bit RGB or RGBA, or is interlaced")
+    pixel = PNG_PIXEL_BYTES[colour_type]
     raw = zlib.decompress(compressed)
-    stride = 3 * width
-    rgb, above = bytearray(), bytes(stride)
+    stride = pixel * width
+    pixels, above = bytearray(), bytes(stride)
     for y in range(height):
         start = y * (stride + 1)
-        above = unfilter(raw[start], bytearray(raw[start + 1:start + 1 + stride]), above)
-        rgb += above
-    return width, height, bytes(rgb)
+        above = unfilter(raw[start], bytearray(raw[start + 1:start + 1 + stride]), above, pixel)
+        pixels += above
+    return width, height, pixel, bytes(pixels)
+
+
+def opaque_rgb(png):
+    """The width, height and RGB rows of the installer background's PNG, which must be opaque throughout."""
+    width, height, pixel, pixels = decode_png(png)
+    if pixel != 3:
+        raise SystemExit(f"{INSTALLER}: rsvg-convert wrote it with transparency, so it is not opaque throughout")
+    return width, height, pixels
 
 
 def write_tiff(images, path):
@@ -640,6 +654,41 @@ def write_ico(payloads, path):
         entries.append(struct.pack("<BBBBHHII", dimension, dimension, 0, 0, 1, 32, len(payload), offset))
         offset += len(payload)
     path.write_bytes(struct.pack("<HHH", 0, 1, len(payloads)) + b"".join(entries) + b"".join(p for _, p in payloads))
+
+
+def run_length(plane):
+    """A plane of an ICNS image, run-length encoded: a byte n below 128 before n + 1 bytes as they are,
+    and one from 128 before a byte to repeat n - 125 times."""
+    encoded, literal, position = bytearray(), bytearray(), 0
+    while position < len(plane):
+        value = plane[position]
+        run = 1
+        while run < 130 and plane[position + run:position + run + 1] == bytes((value,)):
+            run += 1
+        if run >= 3:
+            if literal:
+                encoded += bytes((len(literal) - 1,)) + literal
+                literal.clear()
+            encoded += bytes((run + 125, value))
+            position += run
+        else:
+            literal.append(value)
+            position += 1
+            if len(literal) == 128:
+                encoded += b"\x7f" + literal
+                literal.clear()
+    if literal:
+        encoded += bytes((len(literal) - 1,)) + literal
+    return bytes(encoded)
+
+
+def icns_argb(png):
+    """An ICNS ARGB image of a PNG with transparency: its alpha, red, green and blue planes in turn,
+    each run-length encoded, the colours not multiplied by the alpha."""
+    _, _, pixel, pixels = decode_png(png)
+    if pixel != 4:
+        raise SystemExit(f"{SOURCE}: rsvg-convert wrote the app icon without transparency, which its margin has")
+    return b"ARGB" + b"".join(run_length(pixels[channel::4]) for channel in (3, 0, 1, 2))
 
 
 def write_icns(slots, path):
@@ -701,7 +750,11 @@ def main():
         write_svg(app_icon(mark()), app_svg)
         (APP_ICON / "icon.png").write_bytes(png(app_svg, APP_ICON_SIZE))
         write_ico([(size, png(app_svg, size)) for size in APP_ICO_SIZES], APP_ICON / "icon.ico")
-        write_icns([(kind, png(app_svg, size)) for kind, size in ICNS_SLOTS], APP_ICON / "icon.icns")
+        write_icns(
+            [(kind, icns_argb(png(app_svg, size))) for kind, size in ICNS_ARGB_SLOTS]
+            + [(kind, png(app_svg, size)) for kind, size in ICNS_PNG_SLOTS],
+            APP_ICON / "icon.icns",
+        )
 
         for key, name in names.items():
             filled, width, height = installer_background(of_mark, name, styles)

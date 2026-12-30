@@ -2,8 +2,7 @@
 # generate.sh — write every derivative of src/ (generate.py) in the pinned
 # renderer, so a laptop and CI write the same bytes. The renderer
 # (renderer/Dockerfile) is built once for each change of what it is made from,
-# and pulled from ghcr.io/xynolog/ci-brand. Text is drawn in fonts/ alone:
-# fontconfig is shown fonts/ and refuses the fonts the packages bring.
+# and pulled from ghcr.io/xynolog/ci-brand.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd -P)"

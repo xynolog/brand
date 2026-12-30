@@ -6,7 +6,7 @@
   "builds": {
     "renderer": {
       "dockerfile": "renderer/Dockerfile",
-      "inputs": ["renderer/fonts.conf"],
+      "inputs": [],
       "images": {"DEBIAN_IMAGE": "debian"},
       "platform": "amd64"
     }

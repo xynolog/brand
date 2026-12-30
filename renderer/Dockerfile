@@ -10,5 +10,3 @@ RUN sed -i -E 's|^# (http://snapshot\.debian\.org/\S+)$|URIs: \1|;T;n;d' /etc/ap
  && apt-get -o Acquire::Check-Valid-Until=false update -qq \
  && apt-get install -qq --no-install-recommends librsvg2-bin python3 >/dev/null \
  && rm -rf /var/lib/apt/lists/*
-
-COPY renderer/fonts.conf /etc/fonts/local.conf

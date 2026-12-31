@@ -1,4 +1,4 @@
-"""Writes the favicons from the mark.
+"""Writes the favicons and GitHub avatar from the mark.
 
 Run by generate.sh inside its pinned container, which supplies rsvg-convert.
 It owns favicons/ whole: it is emptied and written again, so an output nobody
@@ -21,12 +21,14 @@ ET.register_namespace("", SVG)
 ROOT = pathlib.Path(sys.argv[1])
 SOURCE = ROOT / "src" / "mark.svg"
 FAVICONS = ROOT / "favicons"
+AVATAR = ROOT / "avatar" / "avatar.png"
 
 HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 FAVICON_SIZES = (16, 32, 48, 64, 96, 128)
 FAVICON_ICO_SIZES = (16, 32, 48)
 APPLE_TOUCH_SIZE = 180
+AVATAR_SIZE = 1024
 ANDROID_SIZES = (192, 512)
 
 
@@ -88,6 +90,8 @@ def main():
         square = pathlib.Path(scratch, "square.svg")
         write_square(mark(), square)
         render(square, APPLE_TOUCH_SIZE, FAVICONS / "apple-touch-icon.png")
+        AVATAR.parent.mkdir(exist_ok=True)
+        render(square, AVATAR_SIZE, AVATAR)
 
     for size in ANDROID_SIZES:
         render(svg, size, FAVICONS / f"android-chrome-{size}x{size}.png")

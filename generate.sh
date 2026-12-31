@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generate.sh — write the favicons from src/mark.svg (generate.py) in the pinned
+# generate.sh — render the favicons and avatar from src/mark.svg in the pinned
 # renderer, so a laptop and CI write the same bytes. The renderer
 # (renderer/Dockerfile) is built once for each change of what it is made from,
 # and pulled from ghcr.io/xynolog/ci-brand.

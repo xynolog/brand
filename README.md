@@ -1,22 +1,26 @@
 # brand
 
-Xynolog's mark, the favicons made from it, and the wordmark's typeface. The
+Xynolog's mark, its favicons and GitHub avatar, and the wordmark's typeface. The
 website pins this repository as a git submodule at `brand/` and uses its files
 where they are. It keeps no copy.
 
 | Path | What it is | Written by |
 |---|---|---|
-| `src/mark.svg` | The mark: selection corners around a point, on the dark tile. The one drawing every favicon comes from | Hand |
+| `src/mark.svg` | The letters ξλ on a dark tile, drawn as paths so no font is needed | Hand |
 | `favicons/` | `favicon.svg`, `favicon.ico`, PNGs from 16 to 128 px, `apple-touch-icon.png` (square tile), the Android icons and `site.webmanifest` | `generate.sh` |
+| `avatar/avatar.png` | 1024 × 1024 PNG for the GitHub organization profile. The tile fills the square so GitHub can crop it. | `generate.sh` |
 | `fonts/` | Orbitron, the wordmark's typeface, as `Orbitron[wght].ttf`, with its SIL Open Font License | Upstream |
 
 All of it except `fonts/` is Xynolog's, all rights reserved (`LICENSE`).
+
+The former corner-and-dot mark now belongs to [Xynoros](https://github.com/Xynoros/brand).
 
 ## The name Xynolog
 
 Xynolog takes its name from two Greek words in a fragment of Heraclitus,
 ξυνός (*xynos*, “shared”) and λόγος (*logos*, “account”). Together they
-give ξυνὸς λόγος (*xynos logos*), “a shared account”.
+give ξυνὸς λόγος (*xynos logos*), “a shared account”. The mark pairs the
+initials of these two words, ξ and λ.
 
 Sextus Empiricus preserves the fragment in *Adversus mathematicos* VII.133.
 In the [Greek text of Heraclitus, DK 22 B2][heraclitus], the two words
@@ -55,7 +59,7 @@ explored, questioned and extended.
 
 Edit `src/mark.svg`, keeping its `0 0 64 64` viewBox, its `<title>`, and its
 `<rect id="tile">` with a `#rrggbb` fill and rounded corners. Then write the
-favicons again:
+favicons and avatar again:
 
 ```bash
 ./generate.sh
@@ -66,6 +70,7 @@ Apple `container`, Docker or Podman (`build-tools/container-runtime.sh`). That
 image is a Debian one pinned by digest, with packages from the Debian snapshot it
 was built from. It is built once for each change of what it is made from, and
 pulled from `ghcr.io/xynolog/ci-brand` (`ci-images.json`,
-`build-tools/ci-images.py`). `generate.py` writes `favicons/` whole. Commit it
+`build-tools/ci-images.py`). `generate.py` replaces `favicons/` and writes
+`avatar/avatar.png`. Commit both
 with the source; CI writes it again and fails if any byte in the repository
 differs. The website takes the new artwork by moving its `brand` pin.
